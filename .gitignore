@@ -6,3 +6,5 @@ coverage/
 .idea/
 *.iml
 *.dll
+node_modules/
+apps/web/web/duckdb/
