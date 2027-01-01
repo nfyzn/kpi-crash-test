@@ -37,8 +37,45 @@ dart run bin/revenue_spike.dart
 Observed with Dart 3.13.7, `dart_duckdb` 1.4.4 and DuckDB 1.4.2:
 
 ```text
+DuckDB v1.4.2
 JOIN fan-out: FAIL: expected 150.00, actual 250.00, delta 100.00
-Reference:    PASS: expected 150.00, actual 150.00, delta 0.00
+Reference: PASS: expected 150.00, actual 150.00, delta 0.00
+NULL: FAIL: Expected 150.00, got NULL
+Invalid SQL: ERROR: Parser Error: syntax error at or near "SELEC"
+Shape: ERROR: Expected one scalar
+Repeat: PASS: expected 150.00, actual 150.00, delta 0.00
 ```
 
-The native SQL execution and scalar comparison are verified. The package's web loader currently selects CDN bundles and caches worker bindings. Local asset configuration, cancellation, and network restrictions require further verification.
+## Browser execution
+
+In `apps/web`, install the pinned npm dependencies, bundle local DuckDB assets and run the Flutter Web build with local renderer assets. The smoke test uses an installed Chrome browser and a temporary loopback HTTP server.
+
+```powershell
+npm ci
+npm run build:duckdb
+flutter build web --no-web-resources-cdn --no-wasm-dry-run
+npm run test:spike
+```
+
+Observed with Flutter 3.47.8, `dart_duckdb` 1.4.4 and `@duckdb/duckdb-wasm` 1.29.1-dev222.0. The SQL engine reports DuckDB v1.3.0, so native and browser engine versions differ.
+
+| Check | Native | Chrome |
+| --- | --- | --- |
+| JOIN fan-out | FAIL, 250.00 | FAIL, 250.00 |
+| Reference SQL | PASS, 150.00 | PASS, 150.00 |
+| NULL | FAIL | FAIL |
+| Invalid SQL | Parser error | Parser error |
+| Invalid shape | ERROR | ERROR |
+| Repeated reference | PASS | PASS |
+| Controlled remote CSV read | Pending | Permission error, zero endpoint requests |
+
+The browser test passed with no observed external requests. It also checked that SQL could not access a controlled same-origin CSV endpoint after disabling external access and automatic extension installation and loading. This is one negative test, and it does not demonstrate general network isolation.
+
+## Findings and follow-up
+
+- The package's web loader selects CDN bundles by default. A spike-only bootstrap provides pinned same-origin bundle URLs. The exception-handling bundle produced correct SQL diagnostics in Chrome. Forcing the MVP bundle instead produced `_setThrew is not defined` on SQL errors.
+- The native and browser adapters share all fixture definitions, SQL, validation and the smoke-test cases. Three unit tests for the Dart validator also pass.
+- The Web database implementation caches a worker, has a no-op database disposal method, and races query results against cancellation without calling the engine interrupt in its normal query path. Consequently the package does not establish worker lifetime control or engine-level cancellation. Test a direct official DuckDB-Wasm adapter with worker termination and fresh workers, and align engine versions before selecting the production adapter.
+- Timeout and memory bounds, cross-browser behavior, SQL mutation and extension access controls, and worker teardown remain open checks. Only fixed synthetic queries are exposed by the spike interface.
+
+The shared Dart and DuckDB execution approach is viable for the first scenario. The production browser adapter decision remains open until the control and version checks are completed.
