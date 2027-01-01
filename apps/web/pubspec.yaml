@@ -9,10 +9,8 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  flutter_web_plugins:
-    sdk: flutter
-  kpi_crash_test:
-    path: ../..
+  kpi_crash_test_core:
+    path: ../../packages/core
   web: ^1.1.1
 
 flutter:

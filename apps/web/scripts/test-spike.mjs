@@ -52,6 +52,13 @@ try {
   });
 
   const page = await context.newPage();
+  const openedWorkers = new Set();
+  const closedWorkers = new Set();
+  page.on('worker', (worker) => {
+    if (!worker.url().includes('duckdb-browser-')) return;
+    openedWorkers.add(worker);
+    worker.on('close', () => closedWorkers.add(worker));
+  });
   page.on('pageerror', (error) => console.error(error));
   await page.goto(origin);
   await page.waitForFunction(() => document.documentElement.hasAttribute('data-spike-status'), null, { timeout: 60000 });
@@ -60,6 +67,9 @@ try {
   assert.equal(await page.locator('html').getAttribute('data-spike-status'), 'passed');
   assert.deepEqual(externalRequests, [], 'Unexpected external requests');
   assert.equal(probeRequests, 0, 'SQL contacted the controlled CSV endpoint');
+  assert.ok(openedWorkers.size > 2, 'Expected a separate DuckDB worker for each execution');
+  assert.equal(closedWorkers.size, openedWorkers.size, 'DuckDB workers remained active');
+  console.log(`DuckDB workers closed: ${closedWorkers.size}/${openedWorkers.size}`);
   console.log('Browser smoke test passed');
 } finally {
   await browser?.close();

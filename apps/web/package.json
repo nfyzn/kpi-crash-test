@@ -7,7 +7,7 @@
     "test:spike": "node scripts/test-spike.mjs"
   },
   "dependencies": {
-    "@duckdb/duckdb-wasm": "1.29.1-dev222.0",
+    "@duckdb/duckdb-wasm": "1.32.0",
     "apache-arrow": "17.0.0"
   },
   "devDependencies": {

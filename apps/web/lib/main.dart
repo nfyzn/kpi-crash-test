@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:kpi_crash_test/duckdb_spike.dart';
 import 'package:web/web.dart' as web;
+
+import 'worker_spike.dart';
 
 void main() => runApp(const SpikeApp());
 
@@ -29,9 +30,7 @@ class _RevenueSpikePageState extends State<RevenueSpikePage> {
   }
 
   Future<void> _runChecks() async {
-    final outcome = await runRevenueSpike(
-      probeUrl: '${web.window.location.origin}/spike-probe.csv',
-    );
+    final outcome = await runWorkerSpike(web.window.location.origin);
     web.document.documentElement?.setAttribute(
       'data-spike-status',
       outcome.success ? 'passed' : 'failed',
@@ -48,7 +47,7 @@ class _RevenueSpikePageState extends State<RevenueSpikePage> {
     appBar: AppBar(title: const Text('KPI Crash Test · Revenue spike')),
     body: Padding(
       padding: const EdgeInsets.all(24),
-      child: SelectableText(_output),
+      child: SingleChildScrollView(child: SelectableText(_output)),
     ),
   );
 }

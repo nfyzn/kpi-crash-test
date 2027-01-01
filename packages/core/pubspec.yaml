@@ -1,0 +1,7 @@
+name: kpi_crash_test_core
+description: Shared business metric fixtures and validation.
+publish_to: none
+version: 0.1.0-dev
+
+environment:
+  sdk: ^3.8.0

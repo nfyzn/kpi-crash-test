@@ -81,3 +81,58 @@ String formatMoney(int cents) {
   final magnitude = cents.abs();
   return '$sign${magnitude ~/ 100}.${(magnitude % 100).toString().padLeft(2, '0')}';
 }
+
+Future<({bool success, String output})> runRevenueChecks({
+  required Future<RevenueCheck> Function(String) execute,
+  required Future<String> Function() engineVersion,
+  String? probeUrl,
+}) async {
+  final cases = [
+    ('JOIN fan-out', failingQuery, CheckStatus.fail, 25000, null),
+    ('Reference', referenceQuery, CheckStatus.pass, 15000, null),
+    ('NULL', 'SELECT NULL::DECIMAL(12, 2)', CheckStatus.fail, null, null),
+    (
+      'Negative decimal',
+      'SELECT -10.25::DECIMAL(12, 2)',
+      CheckStatus.fail,
+      -1025,
+      null,
+    ),
+    ('Invalid SQL', 'SELEC invalid', CheckStatus.error, null, 'Parser Error'),
+    (
+      'Shape',
+      'SELECT 150.00, 150.00',
+      CheckStatus.error,
+      null,
+      'Expected one scalar',
+    ),
+    if (probeUrl != null)
+      (
+        'External read',
+        "SELECT sum(amount) FROM read_csv_auto('${probeUrl.replaceAll("'", "''")}')",
+        CheckStatus.error,
+        null,
+        'disabled by configuration',
+      ),
+    ('Repeat', referenceQuery, CheckStatus.pass, 15000, null),
+  ];
+  final output = <String>[];
+  try {
+    output.add('DuckDB ${await engineVersion()}');
+  } catch (error) {
+    return (success: false, output: 'Engine initialization failed: $error');
+  }
+  var success = true;
+  for (final (label, query, expectedStatus, expectedValue, expectedMessage)
+      in cases) {
+    final actual = await execute(query);
+    output.add('$label: $actual');
+    if (actual.status != expectedStatus ||
+        actual.actualCents != expectedValue ||
+        (expectedMessage != null &&
+            actual.message?.contains(expectedMessage) != true)) {
+      success = false;
+    }
+  }
+  return (success: success, output: output.join('\n'));
+}

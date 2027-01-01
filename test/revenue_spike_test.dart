@@ -1,4 +1,4 @@
-import 'package:kpi_crash_test/revenue_spike.dart';
+import 'package:kpi_crash_test_core/revenue_spike.dart';
 import 'package:test/test.dart';
 
 void main() {

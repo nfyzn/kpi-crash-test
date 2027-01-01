@@ -8,6 +8,8 @@ environment:
 
 dependencies:
   dart_duckdb: 1.4.4
+  kpi_crash_test_core:
+    path: packages/core
 
 dev_dependencies:
   test: ^1.29.0
