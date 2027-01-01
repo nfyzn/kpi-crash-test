@@ -8,6 +8,6 @@ KPI Crash Test is an early-stage open-source project for checking business metri
 
 ## Development status
 
-The first technical spike executes an e-commerce revenue scenario on native Dart and Flutter Web. Both detect the incorrect revenue of 250.00 against an expected 150.00.
+The first technical spike executes an e-commerce revenue scenario on native Dart and Flutter Web with DuckDB 1.4.3. Both detect the incorrect revenue of 250.00 against an expected 150.00. The browser uses a disposable DuckDB worker for every check, with cancellation and timeout verification in Chrome.
 
 See [the spike results and reproduction steps](docs/technical-spike.md) and [the v0.1 scope](docs/mvp.md).

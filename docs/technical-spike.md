@@ -24,7 +24,7 @@ The native spike runs trusted fixture SQL. A passing scenario establishes only t
 
 Evaluate [`dart_duckdb`](https://pub.dev/packages/dart_duckdb) 1.4.4 first. Its documentation describes both native and WebAssembly support. If the web implementation lacks the required controls, evaluate a small Dart interop adapter around the official DuckDB-Wasm library.
 
-## Native execution on Windows
+## Initial native execution on Windows
 
 The package's Windows build configuration targets DuckDB 1.4.2. Download its official [Windows x64 library](https://github.com/duckdb/duckdb/releases/download/v1.4.2/libduckdb-windows-amd64.zip), extract it to `.dart_tool/duckdb`, and add the directory to the process PATH.
 
@@ -46,7 +46,7 @@ Shape: ERROR: Expected one scalar
 Repeat: PASS: expected 150.00, actual 150.00, delta 0.00
 ```
 
-## Browser execution
+## Initial browser execution
 
 In `apps/web`, install the pinned npm dependencies, bundle local DuckDB assets and run the Flutter Web build with local renderer assets. The smoke test uses an installed Chrome browser and a temporary loopback HTTP server.
 
@@ -78,4 +78,47 @@ The browser test passed with no observed external requests. It also checked that
 - The Web database implementation caches a worker, has a no-op database disposal method, and races query results against cancellation without calling the engine interrupt in its normal query path. Consequently the package does not establish worker lifetime control or engine-level cancellation. Test a direct official DuckDB-Wasm adapter with worker termination and fresh workers, and align engine versions before selecting the production adapter.
 - Timeout and memory bounds, cross-browser behavior, SQL mutation and extension access controls, and worker teardown remain open checks. Only fixed synthetic queries are exposed by the spike interface.
 
-The shared Dart and DuckDB execution approach is viable for the first scenario. The production browser adapter decision remains open until the control and version checks are completed.
+## Direct browser adapter spike
+
+The follow-up replaces the Web-specific `dart_duckdb` implementation with the official DuckDB-Wasm JavaScript API, called from Dart via JS interop. `packages/core` now owns the shared fixtures, scalar validator and scenario runner without a database dependency. Native Dart continues to use `dart_duckdb`.
+
+### Reproduction
+
+For native Windows x64, download the official [DuckDB 1.4.3 library](https://github.com/duckdb/duckdb/releases/download/v1.4.3/libduckdb-windows-amd64.zip) and extract it to `.dart_tool/duckdb-1.4.3`. This is a separately verified version from the package's original 1.4.2 build configuration.
+
+```powershell
+dart pub get
+$env:PATH = "$PWD\.dart_tool\duckdb-1.4.3;$env:PATH"
+dart run bin/revenue_spike.dart
+dart test
+```
+
+For Web, from `apps/web`:
+
+```powershell
+npm ci
+npm run build:duckdb
+flutter build web --no-web-resources-cdn
+npm run test:spike
+```
+
+Native and Web `SELECT version()` report DuckDB v1.4.3. The Web package is `@duckdb/duckdb-wasm` 1.32.0 with Apache Arrow 17.0.0. Chrome uses the exception-handling Wasm bundle from the same origin. The build's Dart-to-Wasm dry run also succeeds.
+
+### Observations
+
+| Check | Result |
+| --- | --- |
+| JOIN fan-out / reference, decimal scale, NULL and negative decimal | Same outcomes on native and Web |
+| Syntax and invalid shape | Distinct ERROR outcomes on both platforms |
+| Long-running SQL cancellation | 50 ms observed, dedicated worker terminated |
+| Long-running SQL timeout | 110 ms observed with a 100 ms deadline, dedicated worker terminated |
+| Recovery | New worker returns the expected 150.00 |
+| Worker lifetime | 18 of 18 DuckDB workers closed in headless Chrome |
+| HTTP CSV access | Permission error, zero requests to the controlled endpoint |
+| Remote ATTACH / extension LOAD / file COPY | Permission errors |
+| External access and memory configuration changes | Blocked by locked configuration |
+| Configured DuckDB memory limit | 128 MB (reported as 122.0 MiB) |
+
+The normal query timeout is two seconds, with a separate fifteen-second initialization budget. This is measured in the Dart layer. A cancellation or deadline terminates the dedicated worker synchronously. A fresh worker is created for the next operation.
+
+The selected approach is a direct Web adapter with a dependency-free Dart core and a thin JS bridge that owns engine initialization and Arrow scalar conversion. The browser spike still runs fixed synthetic SQL only. DuckDB's configured memory limit is not a hard bound on total browser memory, and the result-row cap applies after materialization. Additional work includes hostile multi-statement and extension tests, browser-enforced network policy, cross-browser verification, and the versioned scenario and result schema before opening the public editor.
