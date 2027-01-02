@@ -10,23 +10,20 @@ import 'package:web/web.dart' as web;
 import 'browser_query.dart';
 import 'playground_sql.dart';
 import 'sql_editor.dart';
+import 'split_pane.dart';
+import 'scenario_picker.dart';
 
 const _accent = Color(0xFF087F72);
 const _ink = Color(0xFF1E293B);
 const _muted = Color(0xFF69717D);
 const _border = Color(0xFFDCE0E5);
 
-class ScenarioChoice {
-  const ScenarioChoice(this.title, this.asset);
-  final String title;
-  final String asset;
-}
-
 const _choices = [
-  ScenarioChoice('Duplicate payments', revenueScenarioAsset),
+  ScenarioChoice('Duplicate payments', revenueScenarioAsset, 'JOIN fan-out'),
   ScenarioChoice(
     'Missing payment',
     'packages/kpi_crash_test_core/scenarios/revenue_missing_payment.json',
+    'Missing relation',
   ),
 ];
 
@@ -47,8 +44,8 @@ class _PlaygroundPageState extends State<PlaygroundPage> {
   Duration? _duration;
   int _selection = 0;
   bool _loading = true;
-  double _leftFraction = 0.34;
-  double _editorFraction = 0.55;
+  List<MetricScenario> _scenarios = const [];
+  int _mobileTab = 1;
   int _scenarioTab = 0;
   int _resultTab = 0;
 
@@ -57,7 +54,7 @@ class _PlaygroundPageState extends State<PlaygroundPage> {
   @override
   void initState() {
     super.initState();
-    _loadScenario(0);
+    _loadScenarios();
   }
 
   @override
@@ -74,34 +71,51 @@ class _PlaygroundPageState extends State<PlaygroundPage> {
     web.document.documentElement?.removeAttribute('data-playground-report');
   }
 
-  Future<void> _loadScenario(int index) async {
-    setState(() {
-      _selection = index;
-      _loading = true;
-      _loadError = null;
-      _scenario = null;
-      _clearReport();
-    });
+  Future<void> _loadScenarios() async {
     try {
-      final scenario = MetricScenario.fromJson(
-        await rootBundle.loadString(_choices[index].asset),
+      final scenarios = await Future.wait(
+        _choices.map(
+          (choice) async => MetricScenario.fromJson(
+            await rootBundle.loadString(choice.asset),
+          ),
+        ),
       );
-      if (!mounted || _selection != index) return;
+      if (!mounted) return;
       setState(() {
-        _scenario = scenario;
+        _scenarios = scenarios;
+        _scenario = scenarios[_selection];
         _loading = false;
       });
-      web.document.documentElement?.setAttribute(
-        'data-playground-scenario',
-        scenario.id,
-      );
+      _markScenario();
     } catch (error) {
-      if (!mounted || _selection != index) return;
+      if (!mounted) return;
       setState(() {
-        _loadError = 'Could not load scenario: $error';
+        _loadError = 'Could not load scenarios: $error';
         _loading = false;
       });
     }
+  }
+
+  void _selectScenario(int index) {
+    if (_running ||
+        index == _selection ||
+        index < 0 ||
+        index >= _scenarios.length)
+      return;
+    setState(() {
+      _selection = index;
+      _scenario = _scenarios[index];
+      _resultTab = 0;
+      _clearReport();
+    });
+    _markScenario();
+  }
+
+  void _markScenario() {
+    web.document.documentElement?.setAttribute(
+      'data-playground-scenario',
+      _scenario!.id,
+    );
   }
 
   void _setQuery(String sql) {
@@ -131,6 +145,7 @@ class _PlaygroundPageState extends State<PlaygroundPage> {
     final query = BrowserQuery(scenario);
     setState(() {
       _query = query;
+      _mobileTab = 1;
       _resultTab = 0;
       _clearReport();
     });
@@ -174,6 +189,7 @@ class _PlaygroundPageState extends State<PlaygroundPage> {
     setState(() {
       _query = null;
       _report = report;
+      _mobileTab = 2;
       _resultTab = 0;
       _reportJson = json;
       _duration = elapsed;
@@ -233,74 +249,69 @@ class _PlaygroundPageState extends State<PlaygroundPage> {
                       child: Text(_loadError ?? 'Scenario unavailable'),
                     );
                   final wide =
-                      constraints.maxWidth >= 900 &&
-                      constraints.maxHeight >= 520;
+                      constraints.maxWidth >= 760 &&
+                      constraints.maxHeight >= 420;
                   if (!wide) {
-                    return SingleChildScrollView(
+                    return Padding(
                       padding: const EdgeInsets.all(8),
                       child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          SizedBox(
-                            height: 360,
-                            child: _scenarioPanel(scenario),
+                          _bar(
+                            child: Row(
+                              children: [
+                                _tab(
+                                  'Test case',
+                                  selected: _mobileTab == 0,
+                                  onTap: () => setState(() => _mobileTab = 0),
+                                ),
+                                _tab(
+                                  'Editor',
+                                  selected: _mobileTab == 1,
+                                  onTap: () => setState(() => _mobileTab = 1),
+                                ),
+                                _tab(
+                                  'Results',
+                                  selected: _mobileTab == 2,
+                                  onTap: () => setState(() => _mobileTab = 2),
+                                ),
+                              ],
+                            ),
                           ),
                           const SizedBox(height: 8),
-                          SizedBox(height: 440, child: _editorPanel()),
-                          const SizedBox(height: 8),
-                          SizedBox(height: 340, child: _resultPanel(scenario)),
+                          Expanded(
+                            child: IndexedStack(
+                              index: _mobileTab,
+                              sizing: StackFit.expand,
+                              children: [
+                                _scenarioPanel(scenario),
+                                _editorPanel(),
+                                _resultPanel(scenario),
+                              ],
+                            ),
+                          ),
                         ],
                       ),
                     );
                   }
-                  final availableWidth = constraints.maxWidth - 24;
-                  final sidebar = (availableWidth * _leftFraction)
-                      .clamp(320.0, availableWidth - 460)
-                      .toDouble();
                   return Padding(
                     padding: const EdgeInsets.all(8),
-                    child: Row(
-                      children: [
-                        SizedBox(
-                          width: sidebar,
-                          child: _scenarioPanel(scenario),
-                        ),
-                        _splitter(
-                          axis: Axis.horizontal,
-                          onUpdate: (delta) => setState(() {
-                            _leftFraction = ((sidebar + delta) / availableWidth)
-                                .clamp(0.25, 0.62);
-                          }),
-                        ),
-                        Expanded(
-                          child: LayoutBuilder(
-                            builder: (context, right) {
-                              final availableHeight = right.maxHeight - 8;
-                              final editorHeight =
-                                  (availableHeight * _editorFraction)
-                                      .clamp(230.0, availableHeight - 200)
-                                      .toDouble();
-                              return Column(
-                                children: [
-                                  SizedBox(
-                                    height: editorHeight,
-                                    child: _editorPanel(),
-                                  ),
-                                  _splitter(
-                                    axis: Axis.vertical,
-                                    onUpdate: (delta) => setState(() {
-                                      _editorFraction =
-                                          ((editorHeight + delta) /
-                                                  availableHeight)
-                                              .clamp(0.3, 0.75);
-                                    }),
-                                  ),
-                                  Expanded(child: _resultPanel(scenario)),
-                                ],
-                              );
-                            },
-                          ),
-                        ),
-                      ],
+                    child: SplitPane(
+                      axis: Axis.horizontal,
+                      initialFraction: 0.34,
+                      minFirst: 260,
+                      minSecond: 360,
+                      label: 'Resize scenario panel',
+                      first: _scenarioPanel(scenario),
+                      second: SplitPane(
+                        axis: Axis.vertical,
+                        initialFraction: 0.55,
+                        minFirst: 160,
+                        minSecond: 130,
+                        label: 'Resize editor panel',
+                        first: _editorPanel(),
+                        second: _resultPanel(scenario),
+                      ),
                     ),
                   );
                 },
@@ -315,46 +326,6 @@ class _PlaygroundPageState extends State<PlaygroundPage> {
   void _runIfReady() {
     if (!_running && _scenario != null) _run();
   }
-
-  Widget _splitter({
-    required Axis axis,
-    required ValueChanged<double> onUpdate,
-  }) => Semantics(
-    container: true,
-    label: axis == Axis.horizontal
-        ? 'Resize scenario panel'
-        : 'Resize editor panel',
-    onIncrease: () => onUpdate(24),
-    onDecrease: () => onUpdate(-24),
-    child: MouseRegion(
-      cursor: axis == Axis.horizontal
-          ? SystemMouseCursors.resizeColumn
-          : SystemMouseCursors.resizeRow,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onHorizontalDragUpdate: axis == Axis.horizontal
-            ? (event) => onUpdate(event.delta.dx)
-            : null,
-        onVerticalDragUpdate: axis == Axis.vertical
-            ? (event) => onUpdate(event.delta.dy)
-            : null,
-        child: SizedBox(
-          width: axis == Axis.horizontal ? 8 : double.infinity,
-          height: axis == Axis.vertical ? 8 : double.infinity,
-          child: Center(
-            child: Container(
-              width: axis == Axis.horizontal ? 2 : 30,
-              height: axis == Axis.vertical ? 2 : 30,
-              decoration: BoxDecoration(
-                color: const Color(0xFFBBC1C8),
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-          ),
-        ),
-      ),
-    ),
-  );
 
   Widget _header() => Container(
     height: 48,
@@ -479,43 +450,44 @@ class _PlaygroundPageState extends State<PlaygroundPage> {
                   ),
                 ),
                 const Spacer(),
+                IconButton(
+                  tooltip: 'Previous scenario',
+                  onPressed: _running || _selection == 0
+                      ? null
+                      : () => _selectScenario(_selection - 1),
+                  constraints: const BoxConstraints.tightFor(
+                    width: 30,
+                    height: 30,
+                  ),
+                  padding: EdgeInsets.zero,
+                  icon: const Icon(Icons.chevron_left, size: 19),
+                ),
                 Text(
                   '${_selection + 1} / ${_choices.length}',
                   style: const TextStyle(color: _muted, fontSize: 12),
+                ),
+                IconButton(
+                  tooltip: 'Next scenario',
+                  onPressed: _running || _selection == _choices.length - 1
+                      ? null
+                      : () => _selectScenario(_selection + 1),
+                  constraints: const BoxConstraints.tightFor(
+                    width: 30,
+                    height: 30,
+                  ),
+                  padding: EdgeInsets.zero,
+                  icon: const Icon(Icons.chevron_right, size: 19),
                 ),
               ],
             ),
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
-            child: DropdownButtonFormField<int>(
-              initialValue: _selection,
-              decoration: const InputDecoration(
-                labelText: 'Scenario',
-                border: OutlineInputBorder(),
-                isDense: true,
-                contentPadding: EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 10,
-                ),
-              ),
-              isExpanded: true,
-              items: [
-                for (var index = 0; index < _choices.length; index++)
-                  DropdownMenuItem(
-                    value: index,
-                    child: Text(
-                      _choices[index].title,
-                      style: const TextStyle(fontSize: 13),
-                    ),
-                  ),
-              ],
-              onChanged: _running
-                  ? null
-                  : (index) {
-                      if (index != null && index != _selection)
-                        _loadScenario(index);
-                    },
+            child: ScenarioPicker(
+              choices: _choices,
+              selected: _selection,
+              enabled: !_running,
+              onSelected: _selectScenario,
             ),
           ),
           Row(
