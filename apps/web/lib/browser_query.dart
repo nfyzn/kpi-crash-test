@@ -20,6 +20,8 @@ class QueryCancelled implements Exception {
 
 /// A disposable browser query. Each instance owns one DuckDB worker.
 class BrowserQuery {
+  BrowserQuery(this.scenario);
+  final MetricScenario scenario;
   final _cancelled = Completer<void>();
   _DuckDbSession? _session;
   bool _used = false;
@@ -66,7 +68,7 @@ class BrowserQuery {
       "SET memory_limit = '128MB'",
       'SET threads = 1',
     ];
-    for (final statement in [...settings, ...fixtureStatements]) {
+    for (final statement in [...settings, ...scenario.fixtureStatements]) {
       if (_cancelled.isCompleted) throw const QueryCancelled();
       await session.execute(statement).toDart;
     }
@@ -74,10 +76,17 @@ class BrowserQuery {
   }
 }
 
-Future<RevenueCheck> runBrowserRevenueQuery(String sql) async {
+Future<MetricReport> runBrowserRevenueQuery(
+  MetricScenario scenario,
+  String sql,
+) async {
   try {
-    return validateRevenue(await BrowserQuery().run(sql));
+    return validateMetric(scenario, await BrowserQuery(scenario).run(sql));
   } catch (error) {
-    return RevenueCheck(CheckStatus.error, message: error.toString());
+    return MetricReport(
+      scenario: scenario,
+      status: CheckStatus.error,
+      message: error.toString(),
+    );
   }
 }

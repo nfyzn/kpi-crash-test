@@ -1,0 +1,73 @@
+{
+  "schema_version": 1,
+  "id": "revenue_duplicate_payments",
+  "metric": {
+    "id": "gross_revenue",
+    "definition": "Sum of order amounts, counting each order exactly once regardless of payment count.",
+    "grain": "one row per order"
+  },
+  "tables": [
+    {
+      "name": "orders",
+      "columns": [
+        {
+          "name": "order_id",
+          "type": "INTEGER"
+        },
+        {
+          "name": "amount",
+          "type": "DECIMAL(12,2)"
+        }
+      ],
+      "rows": [
+        [
+          1,
+          "100.00"
+        ],
+        [
+          2,
+          "50.00"
+        ]
+      ]
+    },
+    {
+      "name": "payments",
+      "columns": [
+        {
+          "name": "payment_id",
+          "type": "INTEGER"
+        },
+        {
+          "name": "order_id",
+          "type": "INTEGER"
+        },
+        {
+          "name": "amount",
+          "type": "DECIMAL(12,2)"
+        }
+      ],
+      "rows": [
+        [
+          1,
+          1,
+          "60.00"
+        ],
+        [
+          2,
+          1,
+          "40.00"
+        ],
+        [
+          3,
+          2,
+          "50.00"
+        ]
+      ]
+    }
+  ],
+  "expected": {
+    "value": "150.00",
+    "tolerance": "0.01"
+  }
+}
+

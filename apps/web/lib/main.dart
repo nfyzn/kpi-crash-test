@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:kpi_crash_test_core/revenue_spike.dart';
 import 'package:web/web.dart' as web;
 
 import 'worker_spike.dart';
@@ -30,7 +32,10 @@ class _RevenueSpikePageState extends State<RevenueSpikePage> {
   }
 
   Future<void> _runChecks() async {
-    final outcome = await runWorkerSpike(web.window.location.origin);
+    final scenario = MetricScenario.fromJson(
+      await rootBundle.loadString(revenueScenarioAsset),
+    );
+    final outcome = await runWorkerSpike(web.window.location.origin, scenario);
     web.document.documentElement?.setAttribute(
       'data-spike-status',
       outcome.success ? 'passed' : 'failed',

@@ -9,17 +9,21 @@ SELECT sum(sin(i * j + 1))
 FROM range(100000) a(i) CROSS JOIN range(100000) b(j)
 ''';
 
-Future<({bool success, String output})> runWorkerSpike(String origin) async {
+Future<({bool success, String output})> runWorkerSpike(
+  String origin,
+  MetricScenario scenario,
+) async {
   final revenue = await runRevenueChecks(
-    execute: runBrowserRevenueQuery,
-    engineVersion: () async =>
-        (await BrowserQuery().run('SELECT version()')).single.single.toString(),
+    execute: (sql) => runBrowserRevenueQuery(scenario, sql),
+    engineVersion: () async => (await BrowserQuery(
+      scenario,
+    ).run('SELECT version()')).single.single.toString(),
     probeUrl: '$origin/spike-probe.csv',
   );
   final output = [revenue.output];
   var success = revenue.success;
 
-  final cancelledQuery = BrowserQuery();
+  final cancelledQuery = BrowserQuery(scenario);
   Timer? cancellation;
   final cancellationTime = Stopwatch();
   try {
@@ -47,7 +51,7 @@ Future<({bool success, String output})> runWorkerSpike(String origin) async {
 
   final timeoutTime = Stopwatch();
   try {
-    await BrowserQuery().run(
+    await BrowserQuery(scenario).run(
       slowQuery,
       timeout: const Duration(milliseconds: 100),
       onQueryStarted: timeoutTime.start,
@@ -65,7 +69,7 @@ Future<({bool success, String output})> runWorkerSpike(String origin) async {
     success = false;
   }
 
-  final recovery = await runBrowserRevenueQuery(referenceQuery);
+  final recovery = await runBrowserRevenueQuery(scenario, referenceQuery);
   output.add('Recovery: $recovery');
   success = success && recovery.status == CheckStatus.pass;
 
@@ -98,7 +102,7 @@ Future<({bool success, String output})> runWorkerSpike(String origin) async {
   ];
   for (final (label, sql, expectedMessage) in controls) {
     try {
-      await BrowserQuery().run(sql);
+      await BrowserQuery(scenario).run(sql);
       output.add('$label: unexpected completion');
       success = false;
     } catch (error) {
@@ -108,9 +112,9 @@ Future<({bool success, String output})> runWorkerSpike(String origin) async {
   }
 
   try {
-    final memory = await BrowserQuery().run(
-      "SELECT current_setting('memory_limit')",
-    );
+    final memory = await BrowserQuery(
+      scenario,
+    ).run("SELECT current_setting('memory_limit')");
     final limit = memory.single.single;
     output.add('Configured memory limit: $limit');
     success = success && limit == '122.0 MiB';
