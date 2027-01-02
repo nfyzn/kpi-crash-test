@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 const sqlFont = 'IBMPlexMono';
 const _fontSize = 14.0;
@@ -14,6 +15,9 @@ const _codeStyle = TextStyle(
 
 class SqlEditorController extends TextEditingController {
   SqlEditorController({super.text});
+
+  String? _highlightedText;
+  List<TextSpan> _highlighted = const [];
 
   static final _tokens = RegExp(
     r'''--[^\r\n]*|/\*[\s\S]*?\*/|'(?:''|[^'])*'|"(?:""|[^"])*"|\b\d+(?:\.\d+)?\b|\b[A-Za-z_][A-Za-z0-9_]*\b''',
@@ -89,6 +93,8 @@ class SqlEditorController extends TextEditingController {
         withComposing: withComposing,
       );
     }
+    if (_highlightedText == text)
+      return TextSpan(style: style, children: _highlighted);
     final spans = <TextSpan>[];
     var offset = 0;
     for (final match in _tokens.allMatches(text)) {
@@ -113,7 +119,9 @@ class SqlEditorController extends TextEditingController {
       offset = match.end;
     }
     if (offset < text.length) spans.add(TextSpan(text: text.substring(offset)));
-    return TextSpan(style: style, children: spans);
+    _highlightedText = text;
+    _highlighted = List.unmodifiable(spans);
+    return TextSpan(style: style, children: _highlighted);
   }
 }
 
@@ -135,6 +143,21 @@ class SqlEditor extends StatefulWidget {
 class _SqlEditorState extends State<SqlEditor> {
   final _vertical = ScrollController();
   final _horizontal = ScrollController();
+  String? _measuredText;
+  double _measuredWidth = 0;
+  int _lineCount = 1;
+
+  void _measure(String text) {
+    if (_measuredText == text) return;
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: _codeStyle),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    _measuredWidth = painter.width;
+    _lineCount = '\n'.allMatches(text).length + 1;
+    _measuredText = text;
+    painter.dispose();
+  }
 
   @override
   void dispose() {
@@ -151,16 +174,11 @@ class _SqlEditorState extends State<SqlEditor> {
         return ValueListenableBuilder<TextEditingValue>(
           valueListenable: widget.controller,
           builder: (context, value, _) {
-            final lines = value.text.split('\n');
-            final measure = TextPainter(
-              text: TextSpan(text: value.text, style: _codeStyle),
-              textDirection: TextDirection.ltr,
-            )..layout();
+            _measure(value.text);
             final width = math.max(
               constraints.maxWidth - 52,
-              measure.width + 56,
+              _measuredWidth + 56,
             );
-            measure.dispose();
             return Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -171,7 +189,7 @@ class _SqlEditorState extends State<SqlEditor> {
                     border: Border(right: BorderSide(color: Color(0xFFE5E7EB))),
                   ),
                   child: CustomPaint(
-                    painter: _LineNumbers(lines.length, _vertical),
+                    painter: _LineNumbers(_lineCount, _vertical),
                   ),
                 ),
                 Expanded(
@@ -207,6 +225,9 @@ class _SqlEditorState extends State<SqlEditor> {
                                 forceStrutHeight: true,
                               ),
                               keyboardType: TextInputType.multiline,
+                              inputFormatters: [
+                                LengthLimitingTextInputFormatter(20000),
+                              ],
                               autocorrect: false,
                               enableSuggestions: false,
                               decoration: const InputDecoration.collapsed(
