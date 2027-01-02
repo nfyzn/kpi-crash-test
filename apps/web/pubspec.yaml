@@ -18,3 +18,8 @@ flutter:
   assets:
     - packages/kpi_crash_test_core/scenarios/revenue_duplicate_payments.json
     - packages/kpi_crash_test_core/scenarios/revenue_missing_payment.json
+    - assets/fonts/OFL.txt
+  fonts:
+    - family: IBMPlexMono
+      fonts:
+        - asset: assets/fonts/IBMPlexMono-Regular.ttf

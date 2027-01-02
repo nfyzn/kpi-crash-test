@@ -9,10 +9,12 @@ import 'package:web/web.dart' as web;
 
 import 'browser_query.dart';
 import 'playground_sql.dart';
+import 'sql_editor.dart';
 
 const _accent = Color(0xFF087F72);
 const _ink = Color(0xFF1E293B);
-const _muted = Color(0xFF64748B);
+const _muted = Color(0xFF69717D);
+const _border = Color(0xFFDCE0E5);
 
 class ScenarioChoice {
   const ScenarioChoice(this.title, this.asset);
@@ -36,7 +38,7 @@ class PlaygroundPage extends StatefulWidget {
 }
 
 class _PlaygroundPageState extends State<PlaygroundPage> {
-  final _editor = TextEditingController(text: failingQuery.trim());
+  final _editor = SqlEditorController(text: failingQuery.trim());
   MetricScenario? _scenario;
   BrowserQuery? _query;
   MetricReport? _report;
@@ -45,6 +47,10 @@ class _PlaygroundPageState extends State<PlaygroundPage> {
   Duration? _duration;
   int _selection = 0;
   bool _loading = true;
+  double _leftFraction = 0.34;
+  double _editorFraction = 0.55;
+  int _scenarioTab = 0;
+  int _resultTab = 0;
 
   bool get _running => _query != null;
 
@@ -125,6 +131,7 @@ class _PlaygroundPageState extends State<PlaygroundPage> {
     final query = BrowserQuery(scenario);
     setState(() {
       _query = query;
+      _resultTab = 0;
       _clearReport();
     });
     final elapsed = Stopwatch()..start();
@@ -167,6 +174,7 @@ class _PlaygroundPageState extends State<PlaygroundPage> {
     setState(() {
       _query = null;
       _report = report;
+      _resultTab = 0;
       _reportJson = json;
       _duration = elapsed;
     });
@@ -202,126 +210,250 @@ class _PlaygroundPageState extends State<PlaygroundPage> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: const Color(0xFFF4F6F8),
-    body: SafeArea(
-      child: Column(
-        children: [
-          _header(),
-          Expanded(
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final scenario = _scenario;
-                if (_loading)
-                  return const Center(child: CircularProgressIndicator());
-                if (scenario == null)
-                  return Center(
-                    child: Text(_loadError ?? 'Scenario unavailable'),
-                  );
-                final side = _scenarioPanel(scenario);
-                final workspace = Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _editorPanel(),
-                    const SizedBox(height: 16),
-                    _resultPanel(scenario),
-                  ],
-                );
-                return SingleChildScrollView(
-                  padding: const EdgeInsets.all(24),
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 1400),
-                      child: constraints.maxWidth >= 1000
-                          ? Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                SizedBox(width: 350, child: side),
-                                const SizedBox(width: 20),
-                                Expanded(child: workspace),
-                              ],
-                            )
-                          : Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                side,
-                                const SizedBox(height: 20),
-                                workspace,
-                              ],
-                            ),
+  Widget build(BuildContext context) => CallbackShortcuts(
+    bindings: {
+      const SingleActivator(LogicalKeyboardKey.enter, control: true):
+          _runIfReady,
+      const SingleActivator(LogicalKeyboardKey.enter, meta: true): _runIfReady,
+    },
+    child: Scaffold(
+      backgroundColor: const Color(0xFFF0F1F3),
+      body: SafeArea(
+        child: Column(
+          children: [
+            _header(),
+            Expanded(
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  if (_loading)
+                    return const Center(child: CircularProgressIndicator());
+                  final scenario = _scenario;
+                  if (scenario == null)
+                    return Center(
+                      child: Text(_loadError ?? 'Scenario unavailable'),
+                    );
+                  final wide =
+                      constraints.maxWidth >= 900 &&
+                      constraints.maxHeight >= 520;
+                  if (!wide) {
+                    return SingleChildScrollView(
+                      padding: const EdgeInsets.all(8),
+                      child: Column(
+                        children: [
+                          SizedBox(
+                            height: 360,
+                            child: _scenarioPanel(scenario),
+                          ),
+                          const SizedBox(height: 8),
+                          SizedBox(height: 440, child: _editorPanel()),
+                          const SizedBox(height: 8),
+                          SizedBox(height: 340, child: _resultPanel(scenario)),
+                        ],
+                      ),
+                    );
+                  }
+                  final availableWidth = constraints.maxWidth - 24;
+                  final sidebar = (availableWidth * _leftFraction)
+                      .clamp(320.0, availableWidth - 460)
+                      .toDouble();
+                  return Padding(
+                    padding: const EdgeInsets.all(8),
+                    child: Row(
+                      children: [
+                        SizedBox(
+                          width: sidebar,
+                          child: _scenarioPanel(scenario),
+                        ),
+                        _splitter(
+                          axis: Axis.horizontal,
+                          onUpdate: (delta) => setState(() {
+                            _leftFraction = ((sidebar + delta) / availableWidth)
+                                .clamp(0.25, 0.62);
+                          }),
+                        ),
+                        Expanded(
+                          child: LayoutBuilder(
+                            builder: (context, right) {
+                              final availableHeight = right.maxHeight - 8;
+                              final editorHeight =
+                                  (availableHeight * _editorFraction)
+                                      .clamp(230.0, availableHeight - 200)
+                                      .toDouble();
+                              return Column(
+                                children: [
+                                  SizedBox(
+                                    height: editorHeight,
+                                    child: _editorPanel(),
+                                  ),
+                                  _splitter(
+                                    axis: Axis.vertical,
+                                    onUpdate: (delta) => setState(() {
+                                      _editorFraction =
+                                          ((editorHeight + delta) /
+                                                  availableHeight)
+                                              .clamp(0.3, 0.75);
+                                    }),
+                                  ),
+                                  Expanded(child: _resultPanel(scenario)),
+                                ],
+                              );
+                            },
+                          ),
+                        ),
+                      ],
                     ),
-                  ),
-                );
-              },
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  void _runIfReady() {
+    if (!_running && _scenario != null) _run();
+  }
+
+  Widget _splitter({
+    required Axis axis,
+    required ValueChanged<double> onUpdate,
+  }) => Semantics(
+    container: true,
+    label: axis == Axis.horizontal
+        ? 'Resize scenario panel'
+        : 'Resize editor panel',
+    onIncrease: () => onUpdate(24),
+    onDecrease: () => onUpdate(-24),
+    child: MouseRegion(
+      cursor: axis == Axis.horizontal
+          ? SystemMouseCursors.resizeColumn
+          : SystemMouseCursors.resizeRow,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onHorizontalDragUpdate: axis == Axis.horizontal
+            ? (event) => onUpdate(event.delta.dx)
+            : null,
+        onVerticalDragUpdate: axis == Axis.vertical
+            ? (event) => onUpdate(event.delta.dy)
+            : null,
+        child: SizedBox(
+          width: axis == Axis.horizontal ? 8 : double.infinity,
+          height: axis == Axis.vertical ? 8 : double.infinity,
+          child: Center(
+            child: Container(
+              width: axis == Axis.horizontal ? 2 : 30,
+              height: axis == Axis.vertical ? 2 : 30,
+              decoration: BoxDecoration(
+                color: const Color(0xFFBBC1C8),
+                borderRadius: BorderRadius.circular(2),
+              ),
             ),
           ),
-        ],
+        ),
       ),
     ),
   );
 
   Widget _header() => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+    height: 48,
+    padding: const EdgeInsets.symmetric(horizontal: 16),
     decoration: const BoxDecoration(
-      color: Colors.white,
-      border: Border(bottom: BorderSide(color: Color(0xFFE2E8F0))),
+      color: Color(0xFF25282D),
+      border: Border(bottom: BorderSide(color: Color(0xFF101317))),
     ),
     child: Row(
       children: [
-        Container(
-          width: 40,
-          height: 40,
-          decoration: BoxDecoration(
-            color: _accent,
-            borderRadius: BorderRadius.circular(10),
+        const Icon(Icons.terminal_rounded, size: 23, color: Color(0xFF8DD9C5)),
+        const SizedBox(width: 8),
+        const Text(
+          'KPI Crash Test',
+          style: TextStyle(
+            color: Colors.white,
+            fontWeight: FontWeight.w700,
+            fontSize: 15,
           ),
-          child: const Icon(Icons.bolt_rounded, color: Colors.white, size: 28),
         ),
         const SizedBox(width: 12),
+        Container(height: 18, width: 1, color: const Color(0xFF555A62)),
+        const SizedBox(width: 12),
         const Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'KPI Crash Test',
-                style: TextStyle(
-                  fontWeight: FontWeight.w800,
-                  fontSize: 20,
-                  color: _ink,
-                ),
-              ),
-              Text(
-                'SQL Playground',
-                style: TextStyle(fontSize: 13, color: _muted),
-              ),
-            ],
+          child: Text(
+            'Playground',
+            style: TextStyle(color: Color(0xFFCFD2D7), fontSize: 13),
           ),
         ),
-        const Icon(Icons.lock_outline, color: _accent, size: 16),
+        const Icon(Icons.computer_outlined, size: 16, color: Color(0xFFB2BBC5)),
         const SizedBox(width: 6),
         const Text(
-          'Local preview',
-          style: TextStyle(color: _muted, fontSize: 12),
+          'DuckDB · Local',
+          style: TextStyle(color: Color(0xFFB2BBC5), fontSize: 12),
         ),
       ],
     ),
   );
 
   Widget _panel({required Widget child}) => Container(
-    padding: const EdgeInsets.all(20),
+    clipBehavior: Clip.antiAlias,
     decoration: BoxDecoration(
       color: Colors.white,
-      borderRadius: BorderRadius.circular(14),
-      border: Border.all(color: const Color(0xFFE2E8F0)),
+      borderRadius: BorderRadius.circular(6),
+      border: Border.all(color: _border),
     ),
     child: child,
   );
 
-  Widget _title(String text) => Text(
-    text,
+  Widget _bar({required Widget child, double height = 41}) => Container(
+    height: height,
+    padding: const EdgeInsets.symmetric(horizontal: 12),
+    decoration: const BoxDecoration(
+      color: Color(0xFFF7F8F9),
+      border: Border(bottom: BorderSide(color: _border)),
+    ),
+    child: child,
+  );
+
+  Widget _tab(
+    String label, {
+    required bool selected,
+    required VoidCallback onTap,
+  }) => Semantics(
+    button: true,
+    selected: selected,
+    label: label,
+    onTap: onTap,
+    excludeSemantics: true,
+    child: InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(3),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          border: Border(
+            bottom: BorderSide(
+              color: selected ? _accent : Colors.transparent,
+              width: 2,
+            ),
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            color: selected ? _ink : _muted,
+            fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+            fontSize: 13,
+          ),
+        ),
+      ),
+    ),
+  );
+
+  Widget _heading(String label) => Text(
+    label,
     style: const TextStyle(
-      fontSize: 18,
       fontWeight: FontWeight.w700,
+      fontSize: 14,
       color: _ink,
     ),
   );
@@ -331,108 +463,257 @@ class _PlaygroundPageState extends State<PlaygroundPage> {
     final tables = source['tables'] as List;
     return _panel(
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _title('Test scenario'),
-          const SizedBox(height: 14),
-          DropdownButtonFormField<int>(
-            initialValue: _selection,
-            decoration: const InputDecoration(
-              labelText: 'Scenario',
-              border: OutlineInputBorder(),
-            ),
-            isExpanded: true,
-            items: [
-              for (var index = 0; index < _choices.length; index++)
-                DropdownMenuItem(
-                  value: index,
-                  child: Text(_choices[index].title),
+          _bar(
+            child: Row(
+              children: [
+                const Icon(Icons.list_alt, size: 17, color: _muted),
+                const SizedBox(width: 7),
+                const Text(
+                  'Test case',
+                  style: TextStyle(
+                    color: _ink,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13,
+                  ),
                 ),
-            ],
-            onChanged: _running
-                ? null
-                : (index) {
-                    if (index != null && index != _selection)
-                      _loadScenario(index);
-                  },
-          ),
-          const SizedBox(height: 20),
-          Text(
-            scenario.metric.id,
-            style: const TextStyle(color: _accent, fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            scenario.metric.definition,
-            style: const TextStyle(color: _ink, height: 1.45),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Grain: ${scenario.metric.grain}',
-            style: const TextStyle(color: _muted, fontSize: 12),
-          ),
-          const SizedBox(height: 16),
-          const Divider(),
-          const SizedBox(height: 8),
-          _title('Fixture data'),
-          for (final table in tables) ...[
-            const SizedBox(height: 16),
-            Text(
-              table['name'].toString(),
-              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+                const Spacer(),
+                Text(
+                  '${_selection + 1} / ${_choices.length}',
+                  style: const TextStyle(color: _muted, fontSize: 12),
+                ),
+              ],
             ),
-            const SizedBox(height: 4),
-            _fixtureTable(table as Map<String, dynamic>),
-          ],
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
+            child: DropdownButtonFormField<int>(
+              initialValue: _selection,
+              decoration: const InputDecoration(
+                labelText: 'Scenario',
+                border: OutlineInputBorder(),
+                isDense: true,
+                contentPadding: EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 10,
+                ),
+              ),
+              isExpanded: true,
+              items: [
+                for (var index = 0; index < _choices.length; index++)
+                  DropdownMenuItem(
+                    value: index,
+                    child: Text(
+                      _choices[index].title,
+                      style: const TextStyle(fontSize: 13),
+                    ),
+                  ),
+              ],
+              onChanged: _running
+                  ? null
+                  : (index) {
+                      if (index != null && index != _selection)
+                        _loadScenario(index);
+                    },
+            ),
+          ),
+          Row(
+            children: [
+              _tab(
+                'Description',
+                selected: _scenarioTab == 0,
+                onTap: () => setState(() => _scenarioTab = 0),
+              ),
+              _tab(
+                'Schema',
+                selected: _scenarioTab == 1,
+                onTap: () => setState(() => _scenarioTab = 1),
+              ),
+            ],
+          ),
+          const Divider(height: 1, color: _border),
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: _scenarioTab == 0
+                  ? _description(scenario, tables)
+                  : _schema(tables),
+            ),
+          ),
         ],
       ),
     );
   }
 
-  Widget _fixtureTable(Map<String, dynamic> table) {
-    final columns = table['columns'] as List;
-    final rows = table['rows'] as List;
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: DataTable(
-        headingRowHeight: 40,
-        dataRowMinHeight: 34,
-        dataRowMaxHeight: 34,
-        horizontalMargin: 8,
-        columnSpacing: 16,
-        headingRowColor: WidgetStateProperty.all(const Color(0xFFF1F5F9)),
-        columns: [
-          for (final column in columns)
-            DataColumn(
-              label: Tooltip(
-                message: column['type'].toString(),
-                child: Text(
-                  column['name'].toString(),
-                  style: const TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
+  Widget _description(MetricScenario scenario, List tables) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(
+        _choices[_selection].title,
+        style: const TextStyle(
+          fontWeight: FontWeight.w700,
+          color: _ink,
+          fontSize: 20,
+        ),
+      ),
+      const SizedBox(height: 8),
+      Text(
+        scenario.metric.id,
+        style: const TextStyle(
+          fontFamily: sqlFont,
+          color: _accent,
+          fontSize: 12,
+        ),
+      ),
+      const SizedBox(height: 16),
+      _heading('Business rule'),
+      const SizedBox(height: 6),
+      Text(
+        scenario.metric.definition,
+        style: const TextStyle(color: _ink, fontSize: 13, height: 1.6),
+      ),
+      const SizedBox(height: 8),
+      Text(
+        'Grain: ${scenario.metric.grain}',
+        style: const TextStyle(color: _muted, fontSize: 12),
+      ),
+      const SizedBox(height: 8),
+      const Text(
+        'Output: one row, one numeric column',
+        style: TextStyle(color: _muted, fontSize: 12),
+      ),
+      const SizedBox(height: 16),
+      Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        decoration: const BoxDecoration(
+          color: Color(0xFFF4F6F6),
+          border: Border(left: BorderSide(color: _accent, width: 3)),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: _smallValue(
+                'Expected',
+                scenario.expected?.toString() ?? 'NULL',
               ),
             ),
-        ],
-        rows: [
-          for (final row in rows)
-            DataRow(
-              cells: [
-                for (final value in row as List)
-                  DataCell(
-                    Text(
-                      value?.toString() ?? 'NULL',
+            Expanded(
+              child: _smallValue('Tolerance', scenario.tolerance.toString()),
+            ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 20),
+      _heading('Fixture data'),
+      const SizedBox(height: 8),
+      for (final table in tables) ...[
+        _tableHeading(table as Map<String, dynamic>),
+        const SizedBox(height: 4),
+        _fixtureTable(table, schemaOnly: false),
+        const SizedBox(height: 14),
+      ],
+    ],
+  );
+
+  Widget _schema(List tables) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      _heading('Table schema'),
+      const SizedBox(height: 12),
+      for (final table in tables) ...[
+        _tableHeading(table as Map<String, dynamic>),
+        const SizedBox(height: 6),
+        _fixtureTable(table, schemaOnly: true),
+        const SizedBox(height: 18),
+      ],
+    ],
+  );
+
+  Widget _tableHeading(Map<String, dynamic> table) => Row(
+    children: [
+      const Icon(Icons.table_chart_outlined, size: 15, color: _muted),
+      const SizedBox(width: 5),
+      Text(
+        table['name'].toString(),
+        style: const TextStyle(
+          fontFamily: sqlFont,
+          fontSize: 12,
+          color: _ink,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+      const Spacer(),
+      Text(
+        '${(table['rows'] as List).length} rows',
+        style: const TextStyle(fontSize: 11, color: _muted),
+      ),
+    ],
+  );
+
+  Widget _fixtureTable(Map<String, dynamic> table, {required bool schemaOnly}) {
+    final columns = table['columns'] as List;
+    final rows = table['rows'] as List;
+    final headers = schemaOnly
+        ? ['Column', 'Data type']
+        : columns.map((col) => col['name'].toString()).toList();
+    final values = schemaOnly
+        ? [
+            for (final col in columns) [col['name'], col['type']],
+          ]
+        : rows;
+    return Container(
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        border: Border.all(color: _border),
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) => SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minWidth: constraints.maxWidth),
+            child: DataTable(
+              headingRowHeight: 32,
+              dataRowMinHeight: 30,
+              dataRowMaxHeight: 30,
+              horizontalMargin: 12,
+              columnSpacing: 18,
+              headingRowColor: WidgetStateProperty.all(const Color(0xFFF6F7F8)),
+              columns: [
+                for (final header in headers)
+                  DataColumn(
+                    label: Text(
+                      header,
                       style: const TextStyle(
-                        fontFamily: 'monospace',
-                        fontSize: 12,
+                        fontFamily: sqlFont,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                   ),
               ],
+              rows: [
+                for (final row in values)
+                  DataRow(
+                    cells: [
+                      for (final value in row as List)
+                        DataCell(
+                          Text(
+                            value?.toString() ?? 'NULL',
+                            style: const TextStyle(
+                              fontFamily: sqlFont,
+                              fontSize: 11,
+                              color: _ink,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+              ],
             ),
-        ],
+          ),
+        ),
       ),
     );
   }
@@ -441,72 +722,117 @@ class _PlaygroundPageState extends State<PlaygroundPage> {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            Expanded(child: _title('SQL query')),
-            TextButton(
-              onPressed: _running ? null : () => _setQuery(failingQuery),
-              child: const Text('Buggy example'),
-            ),
-            TextButton(
-              onPressed: _running ? null : () => _setQuery(referenceQuery),
-              child: const Text('Reference query'),
-            ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        TextField(
-          controller: _editor,
-          enabled: !_running,
-          minLines: 8,
-          maxLines: 14,
-          maxLength: 20000,
-          style: const TextStyle(
-            fontFamily: 'monospace',
-            fontSize: 14,
-            height: 1.55,
-            color: _ink,
-          ),
-          decoration: const InputDecoration(
-            hintText: 'SELECT …',
-            labelText: 'SQL editor',
-            filled: true,
-            fillColor: Color(0xFFF8FAFC),
-            border: OutlineInputBorder(),
-          ),
-          onChanged: (_) {
-            if (_report != null) setState(_clearReport);
-          },
-        ),
-        const SizedBox(height: 6),
-        Wrap(
-          spacing: 10,
-          runSpacing: 8,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            FilledButton.icon(
-              onPressed: _running ? null : _run,
-              icon: const Icon(Icons.play_arrow_rounded),
-              label: const Text('Run test'),
-            ),
-            if (_running)
-              OutlinedButton.icon(
-                onPressed: () => _query?.cancel(),
-                icon: const Icon(Icons.stop),
-                label: const Text('Cancel'),
-              ),
-            if (_running)
-              const SizedBox(
-                width: 18,
-                height: 18,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              ),
-            if (!_running)
+        _bar(
+          child: Row(
+            children: [
+              const Icon(Icons.code, size: 17, color: _accent),
+              const SizedBox(width: 6),
               const Text(
-                'DuckDB SQL · single read query',
-                style: TextStyle(color: _muted, fontSize: 12),
+                'query.sql',
+                style: TextStyle(
+                  fontFamily: sqlFont,
+                  color: _ink,
+                  fontSize: 12,
+                ),
               ),
-          ],
+              const Spacer(),
+              TextButton(
+                onPressed: _running ? null : () => _setQuery(failingQuery),
+                child: const Text(
+                  'Buggy example',
+                  style: TextStyle(fontSize: 12),
+                ),
+              ),
+              TextButton(
+                onPressed: _running ? null : () => _setQuery(referenceQuery),
+                child: const Text(
+                  'Reference query',
+                  style: TextStyle(fontSize: 12),
+                ),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: SqlEditor(
+            controller: _editor,
+            readOnly: _running,
+            onChanged: (_) {
+              if (_report != null) setState(_clearReport);
+            },
+          ),
+        ),
+        Container(
+          height: 48,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          decoration: const BoxDecoration(
+            color: Color(0xFFF7F8F9),
+            border: Border(top: BorderSide(color: _border)),
+          ),
+          child: Row(
+            children: [
+              FilledButton.icon(
+                onPressed: _running ? null : _run,
+                style: FilledButton.styleFrom(
+                  backgroundColor: _accent,
+                  foregroundColor: Colors.white,
+                  disabledBackgroundColor: const Color(0xFFE0E4E8),
+                  disabledForegroundColor: _muted,
+                  animationDuration: Duration.zero,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  minimumSize: const Size(88, 34),
+                ),
+                icon: const Icon(Icons.play_arrow_rounded, size: 19),
+                label: const Text(
+                  'Run test',
+                  style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12),
+                ),
+              ),
+              if (_running) ...[
+                const SizedBox(width: 8),
+                OutlinedButton.icon(
+                  onPressed: () => _query?.cancel(),
+                  icon: const Icon(Icons.stop, size: 16),
+                  label: const Text('Cancel'),
+                ),
+                const SizedBox(width: 8),
+                const SizedBox(
+                  width: 15,
+                  height: 15,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              ] else ...[
+                const SizedBox(width: 10),
+                const Text(
+                  'Ctrl + Enter',
+                  style: TextStyle(color: _muted, fontSize: 11),
+                ),
+              ],
+              const Spacer(),
+              ValueListenableBuilder<TextEditingValue>(
+                valueListenable: _editor,
+                builder: (context, value, _) {
+                  final position = value.selection.baseOffset.clamp(
+                    0,
+                    value.text.length,
+                  );
+                  final before = value.text.substring(0, position);
+                  final line = before.split('\n').length;
+                  final col = before.length - before.lastIndexOf('\n');
+                  return Text(
+                    'Ln $line, Col $col',
+                    style: const TextStyle(
+                      color: _muted,
+                      fontFamily: sqlFont,
+                      fontSize: 11,
+                    ),
+                  );
+                },
+              ),
+            ],
+          ),
         ),
       ],
     ),
@@ -515,111 +841,173 @@ class _PlaygroundPageState extends State<PlaygroundPage> {
   Widget _resultPanel(MetricScenario scenario) {
     final report = _report;
     final color = switch (report?.status) {
-      CheckStatus.pass => const Color(0xFF16834F),
-      CheckStatus.fail => const Color(0xFFB91C1C),
-      CheckStatus.error || CheckStatus.unsupported => const Color(0xFFB45309),
+      CheckStatus.pass => const Color(0xFF138047),
+      CheckStatus.fail => const Color(0xFFBE3832),
+      CheckStatus.error || CheckStatus.unsupported => const Color(0xFFA56213),
       null => _muted,
     };
     return _panel(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Expanded(child: _title('Test result')),
-              if (_reportJson != null)
-                TextButton.icon(
-                  onPressed: _copy,
-                  icon: const Icon(Icons.copy_outlined, size: 16),
-                  label: const Text('Copy JSON'),
-                ),
-              if (_reportJson != null)
-                IconButton(
-                  onPressed: _download,
-                  tooltip: 'Download JSON',
-                  icon: const Icon(Icons.download_outlined),
-                ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.08),
-              borderRadius: BorderRadius.circular(8),
-            ),
+          _bar(
             child: Row(
               children: [
-                Icon(
-                  report?.status == CheckStatus.pass
-                      ? Icons.check_circle_outline
-                      : report == null
-                      ? Icons.info_outline
-                      : Icons.error_outline,
-                  color: color,
+                _tab(
+                  'Result',
+                  selected: _resultTab == 0,
+                  onTap: () => setState(() => _resultTab = 0),
                 ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    _running
-                        ? 'Running…'
-                        : report?.status.name.toUpperCase() ?? 'Ready to test',
-                    style: TextStyle(fontWeight: FontWeight.w800, color: color),
-                  ),
+                _tab(
+                  'JSON',
+                  selected: _resultTab == 1,
+                  onTap: () => setState(() => _resultTab = 1),
                 ),
-                if (_duration != null)
-                  Text(
-                    '${_duration!.inMilliseconds} ms',
-                    style: const TextStyle(color: _muted, fontSize: 12),
+                const Spacer(),
+                if (_reportJson != null) ...[
+                  IconButton(
+                    onPressed: _copy,
+                    tooltip: 'Copy JSON',
+                    icon: const Icon(Icons.copy_outlined, size: 17),
+                    visualDensity: VisualDensity.compact,
                   ),
+                  IconButton(
+                    onPressed: _download,
+                    tooltip: 'Download JSON',
+                    icon: const Icon(Icons.download_outlined, size: 19),
+                    visualDensity: VisualDensity.compact,
+                  ),
+                ],
               ],
             ),
           ),
-          const SizedBox(height: 16),
-          Wrap(
-            spacing: 12,
-            runSpacing: 12,
-            children: [
-              _value('Expected', scenario.expected?.toString() ?? 'NULL'),
-              _value(
-                'Actual',
-                report == null
-                    ? '—'
-                    : report.status == CheckStatus.error ||
-                          report.status == CheckStatus.unsupported
-                    ? '—'
-                    : report.actual?.toString() ?? 'NULL',
-              ),
-              _value(
-                'Difference',
-                report?.delta == null ? '—' : _signedDelta(report!.delta!),
-                color: color,
-              ),
-              _value('Tolerance', scenario.tolerance.toString()),
-            ],
+          Expanded(
+            child: _resultTab == 1
+                ? SingleChildScrollView(
+                    padding: const EdgeInsets.all(14),
+                    child: SelectableText(
+                      _reportJson ?? 'Run a test to view its JSON report.',
+                      style: const TextStyle(
+                        fontFamily: sqlFont,
+                        fontSize: 12,
+                        color: _ink,
+                      ),
+                    ),
+                  )
+                : SingleChildScrollView(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(
+                              report?.status == CheckStatus.pass
+                                  ? Icons.check_circle_outline
+                                  : report == null
+                                  ? Icons.info_outline
+                                  : Icons.error_outline,
+                              color: color,
+                              size: 19,
+                            ),
+                            const SizedBox(width: 7),
+                            Expanded(
+                              child: Text(
+                                _running
+                                    ? 'Running…'
+                                    : report?.status.name.toUpperCase() ??
+                                          'Ready to test',
+                                style: TextStyle(
+                                  color: color,
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 15,
+                                ),
+                              ),
+                            ),
+                            if (_duration != null)
+                              Text(
+                                '${_duration!.inMilliseconds} ms',
+                                style: const TextStyle(
+                                  color: _muted,
+                                  fontSize: 12,
+                                ),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 14),
+                        const Divider(height: 1, color: _border),
+                        const SizedBox(height: 12),
+                        Wrap(
+                          spacing: 24,
+                          runSpacing: 16,
+                          children: [
+                            _value(
+                              'Expected',
+                              scenario.expected?.toString() ?? 'NULL',
+                            ),
+                            _value(
+                              'Actual',
+                              report == null ||
+                                      report.status == CheckStatus.error ||
+                                      report.status == CheckStatus.unsupported
+                                  ? '—'
+                                  : report.actual?.toString() ?? 'NULL',
+                            ),
+                            _value(
+                              'Difference',
+                              report?.delta == null
+                                  ? '—'
+                                  : _signedDelta(report!.delta!),
+                              color: color,
+                            ),
+                            _value('Tolerance', scenario.tolerance.toString()),
+                          ],
+                        ),
+                        if (report?.delta != null &&
+                            scenario.expected != null &&
+                            scenario.expected!.units != BigInt.zero) ...[
+                          const SizedBox(height: 10),
+                          Text(
+                            'Relative difference: ${_relativeDelta(report!.delta!, scenario.expected!)}',
+                            style: const TextStyle(color: _muted, fontSize: 12),
+                          ),
+                        ],
+                        if (report?.message != null) ...[
+                          const SizedBox(height: 12),
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(10),
+                            color: const Color(0xFFFCF6ED),
+                            child: SelectableText(
+                              report!.message!,
+                              style: TextStyle(
+                                color: color,
+                                fontFamily: sqlFont,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ),
+                        ] else if (report?.status == CheckStatus.fail) ...[
+                          const SizedBox(height: 12),
+                          Text(
+                            'The result exceeds the allowed tolerance. Review the query against the fixture data.',
+                            style: const TextStyle(
+                              color: _muted,
+                              fontSize: 13,
+                              height: 1.5,
+                            ),
+                          ),
+                        ] else if (report == null) ...[
+                          const SizedBox(height: 12),
+                          const Text(
+                            'Run the SQL query against the selected test case.',
+                            style: TextStyle(color: _muted, fontSize: 13),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
           ),
-          if (report?.delta != null &&
-              scenario.expected != null &&
-              scenario.expected!.units != BigInt.zero) ...[
-            const SizedBox(height: 8),
-            Text(
-              'Relative difference: ${_relativeDelta(report!.delta!, scenario.expected!)}',
-              style: const TextStyle(color: _muted, fontSize: 12),
-            ),
-          ],
-          if (report?.message != null) ...[
-            const SizedBox(height: 14),
-            SelectableText(
-              report!.message!,
-              style: TextStyle(color: color, fontSize: 13),
-            ),
-          ] else if (report?.status == CheckStatus.fail) ...[
-            const SizedBox(height: 14),
-            const Text(
-              'The query result differs from the declared business rule. Inspect the fixture rows and query to reproduce the mismatch.',
-              style: TextStyle(color: _muted, height: 1.4),
-            ),
-          ],
         ],
       ),
     );
@@ -646,24 +1034,36 @@ class _PlaygroundPageState extends State<PlaygroundPage> {
     return '$sign${digits.substring(0, split)}.${digits.substring(split)}%';
   }
 
-  Widget _value(String label, String value, {Color color = _ink}) => Container(
-    constraints: const BoxConstraints(minWidth: 132, maxWidth: 250),
-    padding: const EdgeInsets.all(12),
-    decoration: BoxDecoration(
-      color: const Color(0xFFF8FAFC),
-      borderRadius: BorderRadius.circular(8),
-    ),
+  Widget _smallValue(String label, String value) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(label, style: const TextStyle(color: _muted, fontSize: 11)),
+      const SizedBox(height: 4),
+      Text(
+        value,
+        style: const TextStyle(
+          fontFamily: sqlFont,
+          fontSize: 15,
+          color: _ink,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    ],
+  );
+
+  Widget _value(String label, String value, {Color color = _ink}) => SizedBox(
+    width: 124,
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(label, style: const TextStyle(color: _muted, fontSize: 12)),
-        const SizedBox(height: 6),
+        const SizedBox(height: 5),
         SelectableText(
           value,
           style: TextStyle(
             fontSize: 22,
-            fontWeight: FontWeight.w800,
-            fontFamily: 'monospace',
+            fontWeight: FontWeight.w600,
+            fontFamily: sqlFont,
             color: color,
           ),
         ),
