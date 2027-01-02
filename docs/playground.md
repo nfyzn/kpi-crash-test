@@ -2,7 +2,7 @@
 
 The local Flutter Web preview accepts one read query at a time. Choose a synthetic scenario, inspect the business rule and fixture rows, run SQL, and review the expected value, actual value, signed difference and tolerance. The report can be copied or downloaded as JSON, including the query, input fixture and observed engine version.
 
-The workspace uses independently scrollable description/schema, SQL editor and result panels. Drag either divider to resize the desktop layout. Ctrl+Enter or Cmd+Enter runs the query. The code editor uses syntax highlighting, line numbers and locally bundled IBM Plex Mono ([SIL Open Font License](../apps/web/assets/fonts/OFL.txt)).
+The workspace uses independently scrollable description/schema, SQL editor and result panels. Drag either divider to resize the desktop layout continuously. Double-click the divider to reset it, or focus it and use the arrow keys. Scenario selection uses an anchored menu and next/previous buttons; pane sizes and the SQL query survive scenario changes. On narrow screens, switch between the Test case, Editor and Results tabs. Ctrl+Enter or Cmd+Enter runs the query. The code editor uses syntax highlighting, line numbers and locally bundled IBM Plex Mono ([SIL Open Font License](../apps/web/assets/fonts/OFL.txt)).
 
 ## Run locally
 

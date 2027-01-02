@@ -13,9 +13,13 @@ The project ships iteratively, with each milestone backed by real SQL executions
 
 ## After v0.1
 
-- v0.2 — scenario builder, SQL query diff, Dart CLI, CI integration and additional scenario packs.
+- v0.2 — scenario builder, import of versioned JSON scenarios, local CSV and Parquet table import, SQL query diff, Dart CLI, CI integration and additional scenario packs.
 - v0.3 — deterministic data generation, mutation testing, counterexample minimization, benchmark and case study.
 - v0.4 — optional evidence-based AI explanation, after the core is useful independently.
 - Later — dbt adapter, researched dialect compatibility, pub.dev and community contributions, stable versioned schema and API.
+
+### Own data workflow
+
+Add a second workflow alongside the catalog. A user imports local files as named tables, inspects inferred or edited schema, runs exploratory SQL with a tabular result, then defines a metric and its expected value or rule to save it as a reusable test. The browser should register bounded local file buffers directly with DuckDB-Wasm. The first targets are JSON scenario files, CSV and Parquet. Excel workbooks and larger datasets require separate compatibility and resource measurements. A downloadable report should record the input metadata and reproducible fixture or references, with explicit user choice before embedding their data.
 
 The ordering and scenario targets guide development. Release dates depend on validation, reliability and real user feedback.
