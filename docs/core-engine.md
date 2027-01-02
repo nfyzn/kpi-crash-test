@@ -25,4 +25,3 @@ The JSON fixture is shared by the Windows runner and Flutter Web. The first demo
 ## Current boundary
 
 The prototype supports a numeric scalar or NULL result. Arbitrary grouped result sets, automatic data generation, general SQL input, schema editing and report download are planned separately. The browser retains the fixed trusted query suite and worker controls from the technical spike.
-
