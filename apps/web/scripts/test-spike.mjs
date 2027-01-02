@@ -64,6 +64,15 @@ try {
   await page.waitForFunction(() => document.documentElement.hasAttribute('data-spike-status'), null, { timeout: 60000 });
   const result = await page.locator('html').getAttribute('data-spike-result');
   console.log(result);
+  const reportLine = result.split('\n').find((line) => line.startsWith('Reproduction JSON: '));
+  assert.ok(reportLine, 'Expected reproducible JSON report');
+  const report = JSON.parse(reportLine.slice('Reproduction JSON: '.length));
+  assert.equal(report.status, 'fail');
+  assert.equal(report.actual, '250.00');
+  assert.equal(report.expected, '150.00');
+  assert.equal(report.delta, '100.00');
+  assert.equal(report.engine_version, 'v1.4.3');
+  assert.equal(report.scenario.id, 'revenue_duplicate_payments');
   assert.equal(await page.locator('html').getAttribute('data-spike-status'), 'passed');
   assert.deepEqual(externalRequests, [], 'Unexpected external requests');
   assert.equal(probeRequests, 0, 'SQL contacted the controlled CSV endpoint');
