@@ -17,3 +17,4 @@ flutter:
   uses-material-design: true
   assets:
     - packages/kpi_crash_test_core/scenarios/revenue_duplicate_payments.json
+    - packages/kpi_crash_test_core/scenarios/revenue_missing_payment.json

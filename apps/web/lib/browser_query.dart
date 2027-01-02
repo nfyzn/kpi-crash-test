@@ -25,6 +25,7 @@ class BrowserQuery {
   final _cancelled = Completer<void>();
   _DuckDbSession? _session;
   bool _used = false;
+  String? engineVersion;
 
   Future<T> _race<T>(Future<T> task, Duration timeout) => Future.any([
     task.timeout(timeout),
@@ -73,6 +74,8 @@ class BrowserQuery {
       await session.execute(statement).toDart;
     }
     await session.execute('SET lock_configuration = true').toDart;
+    final version = await session.queryRows('SELECT version()').toDart;
+    engineVersion = version.toDart.single.toDart.single?.dartify().toString();
   }
 }
 
