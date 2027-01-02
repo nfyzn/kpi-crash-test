@@ -1,18 +1,33 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/semantics.dart';
 import 'package:kpi_crash_test_core/revenue_spike.dart';
 import 'package:web/web.dart' as web;
 
 import 'worker_spike.dart';
+import 'playground.dart';
 
-void main() => runApp(const SpikeApp());
+void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  SemanticsBinding.instance.ensureSemantics();
+  runApp(const SpikeApp());
+}
 
 class SpikeApp extends StatelessWidget {
   const SpikeApp({super.key});
 
   @override
-  Widget build(BuildContext context) =>
-      const MaterialApp(title: 'KPI Crash Test', home: RevenueSpikePage());
+  Widget build(BuildContext context) => MaterialApp(
+    title: 'KPI Crash Test',
+    debugShowCheckedModeBanner: false,
+    theme: ThemeData(
+      colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF087F72)),
+      useMaterial3: true,
+    ),
+    home: Uri.base.queryParameters.containsKey('spike')
+        ? const RevenueSpikePage()
+        : const PlaygroundPage(),
+  );
 }
 
 class RevenueSpikePage extends StatefulWidget {
